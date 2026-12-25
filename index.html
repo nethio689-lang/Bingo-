@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bingo</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:16px;background:#10142b;color:#fff;text-align:center}
+input,button{font-size:1rem;padding:12px;border-radius:8px;border:0;margin:4px}
+button{background:#ffc107;font-weight:bold;color:#000}
+#card{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#card b{padding:8px}
+#card button{margin:0;aspect-ratio:1;background:#fff}
+#card button.on{background:#2ecc71}
+[hidden]{display:none!important}
+</style></head><body>
+<h1>BINGO</h1>
+<div id="lobby">
+  <input id="name" placeholder="Your name" maxlength="20"><br>
+  <button id="create">Create room</button><hr>
+  <input id="code" placeholder="Room code" maxlength="6"><button id="join">Join</button>
+</div>
+<div id="game" hidden>
+  <p>Room code: <strong id="room"></strong></p><p id="players"></p>
+  <h2 id="last"></h2><div id="card"></div>
+  <p><button id="draw">Draw number</button><button id="restart">New game</button></p>
+  <p id="called"></p><button id="leave">Leave</button>
+</div>
+<p id="msg" role="alert"></p>
+<script>
+const $ = id => document.getElementById(id);
+let me = JSON.parse(sessionStorage.getItem('bingo') || 'null'), stream, marked = new Set(), cardKey = '';
+async function api(action, data) {
+  $('msg').textContent = '';
+  const r = await (await fetch('/api/' + action, { method: 'POST', body: JSON.stringify(data) })).json();
+  if (r.error) $('msg').textContent = r.error;
+  return r;
+}
+async function enter(action) {
+  const r = await api(action, { name: $('name').value, code: $('code').value.trim() });
+  if (r.id) { me = r; sessionStorage.setItem('bingo', JSON.stringify(me)); connect(); }
+}
+function connect() {
+  stream = new EventSource(`/events?code=${me.code}&id=${me.id}`);
+  stream.onmessage = e => render(JSON.parse(e.data));
+  stream.onerror = () => { if (stream.readyState === 2) leave(); };
+}
+function leave() { stream && stream.close(); sessionStorage.removeItem('bingo'); location.reload(); }
+function render(s) {
+  $('lobby').hidden = true; $('game').hidden = false;
+  $('room').textContent = s.code;
+  $('players').textContent = 'Players: ' + s.players.join(', ');
+  const n = s.called.at(-1);
+  $('last').textContent = s.winners.length ? '🎉 BINGO! ' + s.winners.join(', ') : n ? 'BINGO'[Math.floor((n - 1) / 15)] + ' ' + n : 'Waiting to start';
+  $('called').textContent = s.called.length ? 'Called: ' + s.called.join(', ') : '';
+  $('draw').hidden = !s.isHost || s.winners.length > 0;
+  $('restart').hidden = !s.isHost;
+  if (cardKey !== String(s.card)) { cardKey = String(s.card); marked.clear(); }
+  $('card').replaceChildren(...[...'BINGO'].map(l => Object.assign(document.createElement('b'), { textContent: l })),
+    ...s.card.flat().map(v => {
+      const b = document.createElement('button');
+      b.textContent = v || 'FREE';
+      if (!v || marked.has(v)) b.className = 'on';
+      b.onclick = () => { if (s.called.includes(v)) { marked.add(v); b.className = 'on'; } };
+      return b;
+    }));
+}
+$('create').onclick = () => enter('create');
+$('join').onclick = () => enter('join');
+$('draw').onclick = () => api('draw', me);
+$('restart').onclick = () => api('restart', me);
+$('leave').onclick = leave;
+if (me) connect();
+</script></body></html>
