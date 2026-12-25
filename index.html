@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bingo</title>
+<link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon-192.png"><meta name="theme-color" content="#0d47a1">
 <style>
-body{font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:16px;background:#10142b;color:#fff;text-align:center}
+body{font-family:system-ui,sans-serif;max-width:420px;margin:auto;padding:16px;background:#0d47a1;color:#fff;text-align:center}
 input,button{font-size:1rem;padding:12px;border-radius:8px;border:0;margin:4px}
 button{background:#ffc107;font-weight:bold;color:#000}
 #card{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
@@ -11,7 +12,7 @@ button{background:#ffc107;font-weight:bold;color:#000}
 [hidden]{display:none!important}
 </style></head><body>
 <h1>BINGO</h1>
-<button id="sound">🔊 Sound on</button>
+<button id="sound">🔊 Sound on</button><button id="install" hidden>📲 Install app</button>
 <div id="lobby">
   <input id="name" placeholder="Your name" maxlength="20"><br>
   <button id="create">Create room</button><hr>
@@ -19,6 +20,7 @@ button{background:#ffc107;font-weight:bold;color:#000}
 </div>
 <div id="game" hidden>
   <p>Room code: <strong id="room"></strong></p><p id="players"></p>
+  <p><button id="invite">📨 Invite friends</button></p>
   <h2 id="last"></h2><div id="card"></div>
   <p><button id="draw">Draw number</button><button id="restart">New game</button></p>
   <p id="called"></p><button id="leave">Leave</button>
@@ -98,5 +100,19 @@ $('join').onclick = () => enter('join');
 $('draw').onclick = () => api('draw', me);
 $('restart').onclick = () => api('restart', me);
 $('leave').onclick = leave;
+$('invite').onclick = async () => {
+  const code = $('room').textContent, url = location.origin + '/?room=' + code;
+  if (navigator.share) return navigator.share({ title: 'Bingo', text: 'Play bingo with me! Room code: ' + code, url }).catch(() => {});
+  try { await navigator.clipboard.writeText(url); $('msg').textContent = 'Invite link copied'; }
+  catch { $('msg').textContent = url; }
+};
+const invited = new URLSearchParams(location.search).get('room');
+if (invited) {
+  $('code').value = invited;
+  if (me && me.code !== invited.toUpperCase()) { me = null; sessionStorage.removeItem('bingo'); }
+}
+let installEvent;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; $('install').hidden = false; });
+$('install').onclick = async () => { $('install').hidden = true; await installEvent.prompt(); };
 if (me) connect();
 </script></body></html>
