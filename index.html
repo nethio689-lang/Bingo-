@@ -11,6 +11,7 @@ button{background:#ffc107;font-weight:bold;color:#000}
 [hidden]{display:none!important}
 </style></head><body>
 <h1>BINGO</h1>
+<button id="sound">🔊 Sound on</button>
 <div id="lobby">
   <input id="name" placeholder="Your name" maxlength="20"><br>
   <button id="create">Create room</button><hr>
@@ -26,6 +27,36 @@ button{background:#ffc107;font-weight:bold;color:#000}
 <script>
 const $ = id => document.getElementById(id);
 let me = JSON.parse(sessionStorage.getItem('bingo') || 'null'), stream, marked = new Set(), cardKey = '';
+let audio, soundOn = true, heard = null;
+function unlockSound() {
+  const A = window.AudioContext || window.webkitAudioContext;
+  if (A) { audio = audio || new A(); audio.resume(); }
+}
+function beep(freq, delay = 0) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
+  o.frequency.value = freq; g.gain.value = 0.3;
+  o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.2);
+}
+function say(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(text), { lang: 'en-US' }));
+}
+function announce(s) {
+  const now = s.called.length + ':' + s.winners.length, first = heard === null, changed = heard !== now;
+  heard = now;
+  const n = s.called.at(-1);
+  if (first || !changed || !soundOn || !n) return;
+  if (s.winners.length) { [523, 659, 784, 1047].forEach((f, i) => beep(f, i * 0.2)); say('Bingo! ' + s.winners.join(', ')); }
+  else { beep(880); say('BINGO'[Math.floor((n - 1) / 15)] + ' ' + n); }
+}
+addEventListener('pointerdown', unlockSound);
+$('sound').onclick = () => {
+  soundOn = !soundOn;
+  $('sound').textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off';
+  if (soundOn) { unlockSound(); beep(880); say('Sound on'); } else if (window.speechSynthesis) speechSynthesis.cancel();
+};
 async function api(action, data) {
   $('msg').textContent = '';
   const r = await (await fetch('/api/' + action, { method: 'POST', body: JSON.stringify(data) })).json();
@@ -43,6 +74,7 @@ function connect() {
 }
 function leave() { stream && stream.close(); sessionStorage.removeItem('bingo'); location.reload(); }
 function render(s) {
+  announce(s);
   $('lobby').hidden = true; $('game').hidden = false;
   $('room').textContent = s.code;
   $('players').textContent = 'Players: ' + s.players.join(', ');
